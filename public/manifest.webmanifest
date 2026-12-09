@@ -1,0 +1,16 @@
+{
+  "name": "PortYield",
+  "short_name": "PortYield",
+  "description": "Busan Maritime Trade Finance RWA Demo on Solana",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#06080D",
+  "theme_color": "#06080D",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PortYield | Maritime Trade Finance Real Yield on Solana",
+  title: "PortYield | Busan Maritime Trade Finance on Solana",
   description:
-    "Short-duration 30–90 day USD ship-stores receivables backed by verified Busan Port vessel calls. Target 8.00% Net APY in USDC on Solana.",
+    "Stage 1 senior notes (6.00% target net APY) on manager-approved Busan ship-supply USD receivables. Hackathon demo with simulated data.",
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({

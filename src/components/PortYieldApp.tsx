@@ -30,13 +30,15 @@ import {
 type Lang = "EN" | "KR";
 type TabId = "MARKETS" | "INVEST" | "PORTFOLIO";
 
-const STORAGE_KEY = "portyield_v1_store_cache";
+const STORAGE_KEY = "portyield_v2_store_cache";
 
 function fmtUsd(v: number, digits = 0): string {
-  return `$${v.toLocaleString("en-US", {
+  const abs = Math.abs(v);
+  const str = `$${abs.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })}`;
+  return v < 0 ? `-${str}` : str;
 }
 
 function fmtCompactUsd(v: number): string {
@@ -58,9 +60,9 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
   const [lang, setLang] = useState<Lang>("EN");
   const [activeTab, setActiveTab] = useState<TabId>("MARKETS");
   const [store, setStore] = useState<PortYieldStore>(initialStore);
-  const [selectedCohortId, setSelectedCohortId] = useState<string>("COHORT-04");
-  const [investAmount, setInvestAmount] = useState<number>(5000);
-  const [autoRollover, setAutoRollover] = useState<boolean>(true);
+  const [selectedCohortId, setSelectedCohortId] = useState<string>("INST-01");
+  const [investAmount, setInvestAmount] = useState<number>(100000);
+  const [autoRollover, setAutoRollover] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [tickSec, setTickSec] = useState<number>(0);
   const [walletModalOpen, setWalletModalOpen] = useState<boolean>(false);
@@ -150,8 +152,24 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
     return { activePrincipal, accruedYield, claimableCount };
   }, [store.positions]);
 
+  const featuredCalc = useMemo(
+    () =>
+      computeWaterfallExact(
+        featuredCohort.minTicketUsd,
+        featuredCohort.tenorDays,
+        featuredCohort.waterfall,
+        false
+      ),
+    [featuredCohort]
+  );
+
   const handleOpenCohort = (cohortId: string) => {
+    const target = store.cohorts.find((c) => c.id === cohortId);
     setSelectedCohortId(cohortId);
+    if (target) {
+      setInvestAmount(Math.min(target.minTicketUsd, store.walletUsdcBalance));
+      setAutoRollover(target.waterfall.rolloverBoostPct > 0);
+    }
     setActiveTab("INVEST");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -205,11 +223,15 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
         showToast(
           "ok",
           t(
-            `Claimed ${fmtUsd(data.claimedUsd, 2)} USDC to your wallet.`,
-            `${fmtUsd(data.claimedUsd, 2)} USDC 원리금이 지갑으로 입금되었습니다.`
+            `Claimed ${fmtUsd(data.claimedUsd, 2)} USDC to your demo wallet.`,
+            `${fmtUsd(data.claimedUsd, 2)} USDC 원리금이 데모 지갑으로 입금되었습니다.`
           )
         );
+      } else {
+        showToast("err", data.error || t("Already claimed or unavailable.", "이미 수령했거나 처리할 수 없습니다."));
       }
+    } catch {
+      showToast("err", t("Network error. Please try again.", "네트워크 오류가 발생했습니다."));
     } finally {
       setBusy(false);
     }
@@ -224,30 +246,38 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
         body: JSON.stringify({ action: "TOGGLE_ROLLOVER", positionId: posId }),
       });
       const data = await res.json();
-      if (res.ok && data.store) {
+      if (res.ok && data.ok && data.store) {
         persistStore(data.store);
+      } else {
+        showToast("err", data.error || t("Could not update rollover state.", "재예치 상태를 변경할 수 없습니다."));
       }
+    } catch {
+      showToast("err", t("Network error. Please try again.", "네트워크 오류가 발생했습니다."));
     } finally {
       setBusy(false);
     }
   };
 
   const handleNotify = async (cohortId: string) => {
-    const res = await fetch("/api/invest", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "NOTIFY", cohortId }),
-    });
-    const data = await res.json();
-    if (res.ok && data.store) {
-      persistStore(data.store);
-      const isOn = data.store.notifyCohortIds.includes(cohortId);
-      showToast(
-        "ok",
-        isOn
-          ? t("Drop reminder enabled. We will alert you before opening.", "회차 오픈 알림이 설정되었습니다.")
-          : t("Drop reminder removed.", "알림 설정이 해제되었습니다.")
-      );
+    try {
+      const res = await fetch("/api/invest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "NOTIFY", cohortId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.store) {
+        persistStore(data.store);
+        const isOn = data.store.notifyCohortIds.includes(cohortId);
+        showToast(
+          "ok",
+          isOn
+            ? t("Drop reminder enabled. We will alert you before opening.", "회차 오픈 알림이 설정되었습니다.")
+            : t("Drop reminder removed.", "알림 설정이 해제되었습니다.")
+        );
+      }
+    } catch {
+      showToast("err", t("Network error. Please try again.", "네트워크 오류가 발생했습니다."));
     }
   };
 
@@ -259,9 +289,12 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
         const fresh = (await res.json()) as PortYieldStore;
         window.localStorage.removeItem(STORAGE_KEY);
         persistStore(fresh);
+        setSelectedCohortId("INST-01");
+        setInvestAmount(100000);
+        setAutoRollover(false);
         setRestrictedSim(false);
         setWalletModalOpen(false);
-        showToast("ok", t("Demo wallet reset to $50,000 USDC.", "데모 지갑이 $50,000 USDC로 초기화되었습니다."));
+        showToast("ok", t("Demo wallet reset to $500,000 USDC.", "데모 지갑이 $500,000 USDC로 초기화되었습니다."));
       }
     } finally {
       setBusy(false);
@@ -272,6 +305,14 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#06080D] text-[#E1E2EA]">
+      {/* Persistent Honest Hackathon Demo Disclosure Strip */}
+      <div className="relative z-50 border-b border-[#10E5A0]/20 bg-[#0A1320] px-4 py-1.5 text-center font-mono text-[11px] text-[#94A3B8]">
+        <span className="font-semibold text-[#70FFC0]">DEMO</span> ·{" "}
+        {t(
+          "simulated vessels, invoices and permits · Stage 1 pilot for non-US professional investors",
+          "시연용 가상 선박·인보이스·허가번호 · 1단계 비미국 전문투자자 파일럿 설계"
+        )}
+      </div>
       {/* Subtle Top Ambient Emerald Horizon */}
       <div
         className="pointer-events-none fixed inset-x-0 top-0 h-[440px] opacity-60"
@@ -457,7 +498,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#10E5A0]/45 bg-[#10E5A0]/15 px-3 py-1 font-mono text-[11px] font-semibold text-[#70FFC0]">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#10E5A0] animate-pulse" />
-                        {t("LIVE COHORT DROP · #04", "실시간 회차 드랍 · #04")}
+                        {t("STAGE 1 PILOT · INST-01", "1단계 기관 파일럿 · INST-01")}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#06080D]/75 px-3 py-1 font-mono text-[11px] tabular-nums text-[#CBD5E1]">
                         <Clock className="h-3 w-3 text-[#10E5A0]" />
@@ -466,32 +507,32 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       </span>
                     </div>
 
-                    <h1 className="text-[28px] font-semibold leading-[1.18] tracking-[-0.025em] text-[#F8FAFC] sm:text-[38px]">
+                    <h1 className="text-[28px] font-semibold leading-[1.18] tracking-[-0.025em] text-[#F8FAFC] sm:text-[37px]">
                       {t(
-                        "Earn 8.00% Net APY in USDC on Verified Busan Port Ship Stores.",
-                        "부산신항 외항선 실물 달러 채권으로 연 8.00% USDC 수익을 받으세요."
+                        "Stage 1: 6.00% senior notes on verified Busan ship-supply receivables.",
+                        "1단계: 부산 선용품 확인 등급 선순위 노트 · 목표 연 6.00% USDC"
                       )}
                     </h1>
 
                     <p className="text-[14px] leading-[1.65] text-[#CBD5E1]/90">
                       {t(
-                        "Short-duration 60-day USD trade receivables backed by 12 ocean liners docked at Busan New Port. Zero KRW/USD FX risk, verified against Port-MIS & Customs loading records.",
-                        "부산신항에 접안한 글로벌 정기선 12척의 60일 초단기 달러 선용품 매출채권 풀입니다. 환위험 없는 100% USD 현금흐름을 Port-MIS와 관세청 적재 기록으로 검증합니다."
+                        "Suppliers pay 9.0%/yr, below Korea's 14.6%+ B2B pre-settlement. Manager-approved invoices only. Single obligor ≤10%, sponsor first-loss 10%. Demo data: vessels, invoices and permits are simulated.",
+                        "부산 선용품사는 국내 민간 선정산(연 14.6%+)보다 낮은 연 9.0%로 현금화하고, 해외 전문투자자는 선순위 연 6.00%를 받습니다. 선박관리사 승인 송장만 편입하며 단일 채무자 10% 한도와 운영사 후순위 10%를 둡니다. (선박·송장·허가번호는 시연 데이터)"
                       )}
                     </p>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1 text-[11.5px] font-medium text-[#CBD5E1]">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3 py-1">
                         <ShieldCheck className="h-3.5 w-3.5 text-[#10E5A0]" />
-                        Port-MIS Verified
+                        Port-MIS check (simulated)
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3 py-1">
                         <Check className="h-3.5 w-3.5 text-[#10E5A0]" />
-                        Customs Loaded
+                        Customs doc (simulated)
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-3 py-1">
                         <Ship className="h-3.5 w-3.5 text-[#5B9BFF]" />
-                        Tier-1 Liners {featuredCohort.tier1LinerSharePct}%
+                        Manager-approved · Obligor ≤{featuredCohort.maxSingleObligorPct}%
                       </span>
                     </div>
                   </div>
@@ -501,23 +542,25 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     <div className="flex items-baseline justify-between">
                       <div>
                         <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#94A3B8]">
-                          {t("Target Net APY (Est.)", "목표 순수익률 (추정)")}
+                          {t("Senior Net APY (Est.)", "선순위 목표 연수익 (추정)")}
                         </div>
                         <div className="mt-1 font-mono text-[38px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#10E5A0] ambient-emerald-text">
                           {featuredCohort.waterfall.netInvestorApyPct.toFixed(2)}%
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-[11px] text-[#94A3B8]">{t("Duration", "만기")}</div>
-                        <div className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-white">
-                          {featuredCohort.tenorDays}D
+                        <div className="text-[11px] text-[#94A3B8]">{t("Duration", "만기+유예")}</div>
+                        <div className="mt-1 font-mono text-[20px] font-semibold tabular-nums text-white">
+                          {featuredCohort.tenorDays}D+{featuredCohort.graceDays}D
                         </div>
                       </div>
                     </div>
 
                     <div className="mt-3 flex items-center justify-between text-[11.5px] text-[#94A3B8]">
-                      <span>vs US Treasury RWA ({BENCHMARK_YIELDS.usTreasuryRwaPct}%)</span>
-                      <span className="font-mono font-semibold text-[#70FFC0]">+447 bps</span>
+                      <span>vs tokenized T-bills ({BENCHMARK_YIELDS.usTreasuryRwaPct}%)</span>
+                      <span className="font-mono font-semibold text-[#70FFC0]">
+                        +{featuredCalc.spreadOverTreasuryBps} bps
+                      </span>
                     </div>
 
                     {/* Fill Progress */}
@@ -547,7 +590,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       </div>
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#64748B]">
                         <span>
-                          {featuredCohort.participantsCount} {t("global investors", "글로벌 참여자")}
+                          {featuredCohort.participantsCount} {t("professional accounts", "전문기관 참여")}
                         </span>
                         <span>
                           {t("Remaining", "잔여")}{" "}
@@ -561,7 +604,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       onClick={() => handleOpenCohort(featuredCohort.id)}
                       className="mt-5 flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#10E5A0] py-3.5 text-[13.5px] font-semibold text-[#042317] shadow-[0_0_28px_rgba(16,229,160,0.25)] transition hover:brightness-110 active:scale-[0.99]"
                     >
-                      <span>{t("Subscribe to Cohort #04", "Cohort #04 청약하기")}</span>
+                      <span>{t("Subscribe to INST-01 (Demo)", "INST-01 청약 시연하기")}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
@@ -574,17 +617,17 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
                   <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[#F1F5F9]">
-                    {t("Active & Upcoming Cohort Drops", "진행 중 · 예정 회차 드랍")}
+                    {t("Stage 1 Institutional & Stage 2 Preview Pools", "1단계 기관 풀 · 2단계 예정 회차")}
                   </h2>
                   <p className="mt-0.5 text-[13px] text-[#94A3B8]">
                     {t(
-                      "Bi-weekly fixed-maturity maritime receivable pools. Subscribe during the 48-hour window and redeem USDC automatically at maturity.",
-                      "격주 화요일 열리는 정기 회차 청약 상품입니다. 48시간 청약 후 만기 시 원리금이 USDC로 자동 정산됩니다."
+                      "Stage 1 serves non-US professional investors ($100K min). Stage 2 retail preview opens only after licensed issuer partnership.",
+                      "1단계는 비미국 전문투자자(최소 $100K) 전용 사모 노트이며, 2단계 개인 풀은 인가 발행사 제휴 후 개방 예정입니다."
                     )}
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-[#64748B]">
-                  {t("Min ticket $500 USDC · Auto-Rollover +0.35%p", "최소 $500 USDC · 자동 재예치 +0.35%p")}
+                  {t("Stage 1 Min $100K · Single Obligor ≤10% · First-Loss 10%", "1단계 최소 $100K · 단일 채무자 ≤10% · 퍼스트로스 10%")}
                 </span>
               </div>
 
@@ -648,10 +691,10 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                           </div>
                           <div>
                             <div className="font-sans text-[10.5px] text-[#64748B]">
-                              {t("Tier-1 Share", "Tier-1 비중")}
+                              {t("Max Obligor", "단일 채무자")}
                             </div>
                             <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-[#AAC7FF]">
-                              {c.tier1LinerSharePct}%
+                              ≤{c.maxSingleObligorPct}%
                             </div>
                           </div>
                         </div>
@@ -741,8 +784,8 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                   </h3>
                   <p className="mt-1 text-[12px] text-[#94A3B8]">
                     {t(
-                      "Same Port-API + Customs verification engine replicates seamlessly across MPA Oceans-X and Rotterdam GDSC.",
-                      "부산 Port-MIS·관세청 검증 엔진을 싱가포르 MPA Oceans-X 및 로테르담 GDSC로 그대로 복제합니다."
+                      "Same Port-API + customs document OCR & manager approval workflow replicates across MPA Oceans-X and Rotterdam GDSC.",
+                      "부산 Port-MIS 공개 API·세관 서류 OCR·관리사 승인 구조를 싱가포르 MPA Oceans-X와 로테르담 GDSC로 확장합니다."
                     )}
                   </p>
                 </div>
@@ -752,9 +795,9 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                 <div>
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#70FFC0]">
-                      {t("SETTLED COHORTS (DEMO TRACK RECORD)", "만기 정시 상환 기록 (시연)")}
+                      {t("SIMULATED PILOT (BACKTEST · NOT ACTUAL)", "시뮬레이션 파일럿 (백테스트 · 실적 아님)")}
                     </span>
-                    <span className="font-mono text-[11px] text-[#94A3B8]">0% Default</span>
+                    <span className="font-mono text-[11px] text-[#94A3B8]">Demo</span>
                   </div>
                   <div className="mt-3 space-y-2.5">
                     {settledCohorts.map((sc) => (
@@ -767,7 +810,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                             {t(sc.titleEn, sc.titleKo)}
                           </div>
                           <div className="mt-0.5 font-mono text-[11px] text-[#64748B]">
-                            {fmtCompactUsd(sc.raisedUsd)} · 100% Filled · {sc.tenorDays}D
+                            {fmtCompactUsd(sc.raisedUsd)} · {sc.tenorDays}D+{sc.graceDays}D grace
                           </div>
                         </div>
                         <div className="text-right font-mono">
@@ -775,7 +818,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                             {sc.realizedApyPct?.toFixed(2)}%
                           </div>
                           <div className="text-[10px] text-[#64748B]">
-                            {t("Repaid", "상환 완료")}
+                            {t("Simulated", "시뮬레이션")}
                           </div>
                         </div>
                       </div>
@@ -784,8 +827,8 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                 </div>
                 <p className="mt-3 text-[11px] text-[#64748B]">
                   {t(
-                    "Illustrative cohort performance for hackathon demonstration. Target APY is estimated and subject to liner credit risk.",
-                    "해커톤 시연용 예시 회차 기록입니다. 목표 수익률은 추정치이며 선사 신용위험이 존재합니다."
+                    "Simulated backtest for hackathon demonstration, not actual historical performance. Target APY is estimated and subject to ship-owner credit and delay risks.",
+                    "실제 운용 실적이 아닌 해커톤 시연용 백테스트입니다. 목표 수익률은 추정치이며 선주 신용 및 정산 지연 위험이 존재합니다."
                   )}
                 </p>
               </div>
@@ -851,7 +894,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                   <div className="grid grid-cols-2 gap-2.5 font-mono text-[11.5px] sm:grid-cols-5">
                     <div className="rounded-[10px] bg-white/[0.04] p-2.5">
                       <div className="font-sans text-[10px] text-[#64748B]">
-                        {t("Gross Invoice", "채권 총수익")}
+                        {t("Supplier discount", "업체 할인료")}
                       </div>
                       <div className="mt-1 font-semibold text-[#F1F5F9]">
                         {selectedCohort.waterfall.grossAssetYieldPct.toFixed(2)}%
@@ -859,7 +902,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     </div>
                     <div className="rounded-[10px] bg-white/[0.03] p-2.5">
                       <div className="font-sans text-[10px] text-[#64748B]">
-                        {t("Loss Reserve", "대손 적립")}
+                        {t("Loss reserve", "손실 적립")}
                       </div>
                       <div className="mt-1 font-semibold text-[#94A3B8]">
                         -{selectedCohort.waterfall.lossReservePct.toFixed(2)}%
@@ -867,7 +910,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     </div>
                     <div className="rounded-[10px] bg-white/[0.03] p-2.5">
                       <div className="font-sans text-[10px] text-[#64748B]">
-                        {t("SPV · FX · Ops", "SPV·외환·검증")}
+                        {t("Servicing·SPV·FX", "서비싱·SPV·외환")}
                       </div>
                       <div className="mt-1 font-semibold text-[#94A3B8]">
                         -{selectedCohort.waterfall.opsAndFxCostPct.toFixed(2)}%
@@ -875,7 +918,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     </div>
                     <div className="rounded-[10px] bg-white/[0.03] p-2.5">
                       <div className="font-sans text-[10px] text-[#64748B]">
-                        {t("Platform Fee", "플랫폼 수수료")}
+                        {t("Platform (subordinated)", "플랫폼 (후순위)")}
                       </div>
                       <div className="mt-1 font-semibold text-[#94A3B8]">
                         -{selectedCohort.waterfall.protocolFeePct.toFixed(2)}%
@@ -883,32 +926,38 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     </div>
                     <div className="rounded-[10px] border border-[#10E5A0]/35 bg-[#10E5A0]/10 p-2.5">
                       <div className="font-sans text-[10px] text-[#70FFC0]">
-                        {t("Investor Net", "투자자 순수익")}
+                        {t("Senior investor", "선순위 투자자")}
                       </div>
                       <div className="mt-1 font-semibold text-[#10E5A0]">
                         {selectedCohort.waterfall.netInvestorApyPct.toFixed(2)}%
                       </div>
                     </div>
                   </div>
+                  <div className="mt-3 border-t border-white/[0.06] pt-2.5 font-mono text-[10.5px] text-[#94A3B8]">
+                    {t(
+                      "Junior 12% holdback (dilution only) · Sponsor first-loss 10% · Grace 30d, late fee 1.5%/mo (ISSA)",
+                      "후순위 12% 보류금(희석만 흡수) · 운영사 퍼스트로스 10% · 유예 30일(연체이자 월 1.5%, 91일 부도 처리)"
+                    )}
+                  </div>
                 </div>
               </section>
 
-              {/* Underlying Verified Vessels Table */}
+              {/* Underlying Receivables Table (Demo Data) */}
               <section className="glass-panel rounded-[20px] p-6">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-[16px] font-semibold text-[#F1F5F9]">
-                      {t("Verified Underlying Ship-Stores Receivables", "기초 선박 실물 채권 목록")}
+                      {t("Underlying receivables (demo data)", "기초 선박 매출채권 목록 (시연 데이터)")}
                     </h2>
                     <p className="mt-0.5 text-[12px] text-[#64748B]">
                       {t(
-                        "Every invoice is cross-checked against Port-MIS vessel calls, Customs permits, and signed Captain Delivery Receipts.",
-                        "모든 인보이스는 Port-MIS 입출항 기록, 관세청 적재허가, 선장 인수증으로 3중 교차검증되었습니다."
+                        "In production each invoice is matched against Port-MIS vessel calls, the customs loading permit document, the captain's receipt, and ship-manager approval. Rows below are simulated (12 obligors · 52 invoices · max 9.94%).",
+                        "실서비스에서는 Port-MIS 입출항 기록, 세관 적재허가서, 선장 인수증, 선박관리사 승인과 대조합니다. 아래 행은 시연 데이터입니다 (12개 채무자 · 52건 · 단일 최대 9.94%)."
                       )}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#10E5A0]/30 bg-[#10E5A0]/10 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#70FFC0]">
-                    <ShieldCheck className="h-3 w-3" /> 100% Port-MIS Matched
+                    <ShieldCheck className="h-3 w-3" /> Simulated checks
                   </span>
                 </div>
 
@@ -916,35 +965,39 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                   <table className="w-full text-left text-[12px]">
                     <thead>
                       <tr className="border-b border-white/[0.07] font-mono text-[10.5px] uppercase text-[#64748B]">
-                        <th className="py-2.5 pr-3">{t("Vessel / Liner", "선박 / 선사")}</th>
+                        <th className="py-2.5 pr-3">{t("Vessel / Obligor", "선박 / 채무자")}</th>
                         <th className="py-2.5 pr-3">{t("Category", "품목")}</th>
-                        <th className="py-2.5 pr-3 text-right">{t("Invoice", "채권액")}</th>
-                        <th className="py-2.5 pr-3 text-right">{t("Holdback", "보류금")}</th>
-                        <th className="py-2.5 text-right">{t("Status", "검증")}</th>
+                        <th className="py-2.5 pr-3 text-right">{t("Invoices", "송장수")}</th>
+                        <th className="py-2.5 pr-3 text-right">{t("Advance (88%)", "선지급액")}</th>
+                        <th className="py-2.5 pr-3 text-right">{t("Pool Share", "풀 비중")}</th>
+                        <th className="py-2.5 text-right">{t("Status", "구분")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.04]">
                       {selectedCohort.vessels.map((v) => (
                         <tr key={v.id} className="hover:bg-white/[0.02]">
-                          <td className="py-3 pr-3">
+                          <td className="py-2.5 pr-3">
                             <div className="font-semibold text-[#F1F5F9]">{v.vesselName}</div>
                             <div className="font-mono text-[10.5px] text-[#64748B]">
-                              {v.liner} · {v.imoNumber}
+                              {v.obligorLabel} · IMO: {v.imoNumber}
                             </div>
                           </td>
-                          <td className="py-3 pr-3">
+                          <td className="py-2.5 pr-3">
                             <div className="text-[#CBD5E1]">{v.category}</div>
                             <div className="text-[10.5px] text-[#64748B]">{v.berth}</div>
                           </td>
-                          <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-[#F1F5F9]">
-                            {fmtUsd(v.invoiceUsd)}
+                          <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-[#CBD5E1]">
+                            {v.invoiceCount}
                           </td>
-                          <td className="py-3 pr-3 text-right font-mono tabular-nums text-[#94A3B8]">
-                            {v.holdbackPct}%
+                          <td className="py-2.5 pr-3 text-right font-mono font-semibold tabular-nums text-[#F1F5F9]">
+                            {fmtUsd(v.advanceUsd)}
                           </td>
-                          <td className="py-3 text-right">
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#10E5A0]/30 bg-[#10E5A0]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#70FFC0]">
-                              ✓ Port-MIS
+                          <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-[#70FFC0]">
+                            {v.poolSharePct.toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#CBD5E1]">
+                              Demo
                             </span>
                           </td>
                         </tr>
@@ -961,7 +1014,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#70FFC0]">
-                      {t("SUBSCRIBE IN USDC", "USDC 회차 청약")}
+                      {t("SUBSCRIBE IN USDC (DEMO)", "USDC 회차 청약 (시연)")}
                     </div>
                     <h2 className="mt-1 text-[20px] font-semibold text-[#F1F5F9]">
                       {selectedCohort.tokenSymbol} · {selectedCohort.tenorDays}D
@@ -972,9 +1025,9 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       {calc.effectiveApyPct.toFixed(2)}%
                     </div>
                     <div className="text-[10px] text-[#94A3B8]">
-                      {autoRollover
+                      {autoRollover && selectedCohort.waterfall.rolloverBoostPct > 0
                         ? t("Incl. +0.35% Rollover", "자동 재예치 +0.35% 포함")
-                        : t("Target Net APY", "목표 연수익률")}
+                        : t("Senior Target APY", "선순위 목표 연수익")}
                     </div>
                   </div>
                 </div>
@@ -996,8 +1049,8 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       <input
                         type="number"
                         min={selectedCohort.minTicketUsd}
-                        max={store.walletUsdcBalance}
-                        step={100}
+                        max={Math.min(selectedCohort.maxTicketUsd, store.walletUsdcBalance)}
+                        step={1000}
                         value={investAmount}
                         onChange={(e) => setInvestAmount(Number(e.target.value))}
                         className="w-full bg-transparent text-right font-mono text-[22px] font-semibold tabular-nums text-[#F1F5F9] focus:outline-none"
@@ -1007,7 +1060,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       </span>
                     </div>
                     <div className="mt-2 grid grid-cols-4 gap-1.5">
-                      {[1000, 5000, 10000, 25000].map((v) => (
+                      {[100000, 200000, 300000, 500000].map((v) => (
                         <button
                           key={v}
                           type="button"
@@ -1047,42 +1100,59 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     <div className="flex items-center justify-between text-[11.5px] text-[#94A3B8]">
                       <span>vs US Treasury RWA ({BENCHMARK_YIELDS.usTreasuryRwaPct}%)</span>
                       <span className="font-mono font-semibold text-[#70FFC0]">
-                        +{fmtUsd(calc.spreadOverTreasuryUsd, 2)} {t("extra", "추가")}
+                        +{fmtUsd(calc.spreadOverTreasuryUsd, 2)} (+{calc.spreadOverTreasuryBps}bp)
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[11.5px] text-[#94A3B8]">
-                      <span>vs Maple syrupUSDC ({BENCHMARK_YIELDS.mapleSyrupUsdcPct}%)</span>
+                      <span>vs Maple syrup ({BENCHMARK_YIELDS.mapleSyrupUsdcPct.toFixed(1)}%)</span>
                       <span className="font-mono font-semibold text-[#AAC7FF]">
-                        +{fmtUsd(calc.spreadOverMapleUsd, 2)} {t("extra", "추가")}
+                        {calc.spreadOverMapleUsd >= 0 ? "+" : ""}
+                        {fmtUsd(calc.spreadOverMapleUsd, 2)} ({calc.spreadOverMapleBps >= 0 ? "+" : ""}
+                        {calc.spreadOverMapleBps}bp)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11.5px] text-[#94A3B8]">
+                      <span>vs Huma Classic ({BENCHMARK_YIELDS.humaClassicPct.toFixed(1)}%)</span>
+                      <span className="font-mono font-semibold text-[#94A3B8]">
+                        {calc.spreadOverHumaUsd >= 0 ? "+" : ""}
+                        {fmtUsd(calc.spreadOverHumaUsd, 2)} ({calc.spreadOverHumaBps >= 0 ? "+" : ""}
+                        {calc.spreadOverHumaBps}bp)
                       </span>
                     </div>
                   </div>
 
-                  {/* Auto-Rollover Loyalty Boost Toggle */}
-                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[#10E5A0]/25 bg-[#10E5A0]/[0.05] px-4 py-3">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#F1F5F9]">
-                        <Sparkles className="h-3.5 w-3.5 text-[#10E5A0]" />
-                        {t("Auto-Rollover at Maturity", "만기 자동 재예치")}
+                  {/* Auto-Rollover Toggle */}
+                  {selectedCohort.waterfall.rolloverBoostPct > 0 ? (
+                    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[#10E5A0]/25 bg-[#10E5A0]/[0.05] px-4 py-3">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#F1F5F9]">
+                          <Sparkles className="h-3.5 w-3.5 text-[#10E5A0]" />
+                          {t("Auto-Rollover at Maturity", "만기 자동 재예치")}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[#94A3B8]">
+                          {t(
+                            "Priority allocation into next drop + 0.35%p APY boost",
+                            "다음 회차 우선 배정 + 연 0.35%p 우대 수익"
+                          )}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#94A3B8]">
-                        {t(
-                          "Priority allocation into next drop + 0.35%p APY boost",
-                          "다음 회차 우선 배정 + 연 0.35%p 우대 수익"
-                        )}
-                      </div>
+                      <input
+                        type="checkbox"
+                        checked={autoRollover}
+                        onChange={(e) => setAutoRollover(e.target.checked)}
+                        className="h-4 w-4 accent-[#10E5A0]"
+                      />
+                    </label>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-[11px] border border-white/[0.06] bg-[#080C14] px-3.5 py-2.5 text-[11px] text-[#94A3B8]">
+                      <span>{t("Maturity · Grace Window", "만기 · 유예 규칙")}</span>
+                      <span className="font-mono text-[#CBD5E1]">60D + 30D grace (1.5%/mo)</span>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={autoRollover}
-                      onChange={(e) => setAutoRollover(e.target.checked)}
-                      className="h-4 w-4 accent-[#10E5A0]"
-                    />
-                  </label>
+                  )}
 
                   {/* Eligibility Quiet Status */}
                   <div className="flex items-center justify-between rounded-[11px] border border-white/[0.06] bg-[#080C14] px-3.5 py-2.5 text-[11.5px]">
-                    <span className="text-[#94A3B8]">{t("Investor Eligibility", "투자자 적격 확인")}</span>
+                    <span className="text-[#94A3B8]">{t("Investor Eligibility (Sim)", "투자자 적격 (시뮬레이션)")}</span>
                     <span
                       className={`font-mono font-semibold ${
                         restrictedSim ? "text-[#FF8A95]" : "text-[#70FFC0]"
@@ -1090,7 +1160,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                     >
                       {restrictedSim
                         ? t("Restricted (US/KR)", "제한 관할 (US/KR)")
-                        : t("Verified (Non-US/KR) ✓", "적격 인증 완료 ✓")}
+                        : t("Non-US Professional ✓", "비미국 전문투자자 ✓")}
                     </span>
                   </div>
 
@@ -1102,8 +1172,8 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                   >
                     <span>
                       {t(
-                        `Subscribe ${fmtUsd(investAmount)} USDC`,
-                        `${fmtUsd(investAmount)} USDC 청약 확정`
+                        `Subscribe ${fmtUsd(investAmount)} USDC (Demo)`,
+                        `${fmtUsd(investAmount)} USDC 청약 시연`
                       )}
                     </span>
                     <ArrowRight className="h-4 w-4" />
@@ -1112,8 +1182,8 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
 
                 <p className="mt-3 text-center text-[10.5px] leading-[1.5] text-[#64748B]">
                   {t(
-                    "Fixed-term receivables note backed by verified ocean-liner invoices. Non-deposit-insured; credit & settlement delay risks apply.",
-                    "외항선 선용품 매출채권 기반 단기 상품이며 예금자보호 대상이 아닙니다. 선사 신용 및 정산 지연 위험이 존재합니다."
+                    "Simulated private senior note for non-US professional investors ($100K min). Non-deposit-insured; ship-owner credit and settlement delay risks apply.",
+                    "비미국 전문투자자용(최소 $100K) 선순위 노트 시연입니다. 예금자보호 대상이 아니며 선주 신용·결제 지연 위험이 존재합니다."
                   )}
                 </p>
               </div>
@@ -1174,12 +1244,14 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                 {store.positions.map((pos) => {
                   const isClaimable = pos.status === "MATURED_CLAIMABLE";
                   const isClaimed = pos.status === "CLAIMED";
-                  const stepIdx =
-                    pos.voyageStage === "LINER_PAID"
-                      ? 2
-                      : pos.voyageStage === "AT_SEA_ACCRUING"
-                      ? 1
-                      : 0;
+                  const stageMap: Record<string, number> = {
+                    LOADED_BUSAN: 0,
+                    MANAGER_APPROVED: 1,
+                    DUE_D60: 2,
+                    GRACE_D90: 3,
+                    PAID_OR_WORKOUT: 4,
+                  };
+                  const stepIdx = stageMap[pos.voyageStage] ?? 0;
                   return (
                     <div
                       key={pos.id}
@@ -1254,18 +1326,20 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                         </div>
                       </div>
 
-                      {/* 3-Step Voyage & Settlement Progress Bar */}
-                      <div className="mt-5 grid gap-2 sm:grid-cols-3">
+                      {/* 5-Step Maritime Settlement & Grace Tracker */}
+                      <div className="mt-5 grid gap-2 sm:grid-cols-5">
                         {[
-                          { en: "1. Loaded at Busan (Port-MIS ✓)", ko: "1. 부산항 적재 완료 (Port-MIS ✓)" },
-                          { en: "2. At Sea · Accruing Daily Yield", ko: "2. 항해 중 · 일일 이자 적립" },
-                          { en: "3. Liner Paid · USDC Distributed", ko: "3. 선사 상환 · USDC 정산 완료" },
+                          { en: "1. Loaded (Port-MIS)", ko: "1. 부산항 적재" },
+                          { en: "2. Manager approved", ko: "2. 관리사 승인" },
+                          { en: "3. Due D+60", ko: "3. 만기 D+60" },
+                          { en: "4. Grace ≤D+90", ko: "4. 유예 ≤D+90" },
+                          { en: "5. Paid / Workout", ko: "5. 상환·회수" },
                         ].map((st, idx) => {
                           const reached = idx <= stepIdx;
                           return (
                             <div
                               key={idx}
-                              className={`rounded-[10px] border px-3 py-2 text-[11.5px] font-medium ${
+                              className={`rounded-[10px] border px-2.5 py-2 text-[11px] font-medium ${
                                 reached
                                   ? "border-[#10E5A0]/30 bg-[#10E5A0]/[0.07] text-[#70FFC0]"
                                   : "border-white/[0.06] bg-[#080B12] text-[#64748B]"
@@ -1277,10 +1351,10 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                         })}
                       </div>
 
-                      {/* Bottom Controls: Claim or Auto-Rollover Toggle */}
+                      {/* Bottom Controls: Claim or Rollover Info */}
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
                         <span className="font-mono text-[11px] text-[#64748B]">
-                          Receipt Tx: {pos.txHash.slice(0, 14)}...{pos.txHash.slice(-6)}
+                          Demo Receipt: {pos.txHash.slice(0, 14)}...{pos.txHash.slice(-6)}
                         </span>
 
                         {isClaimable ? (
@@ -1297,25 +1371,13 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                             <ArrowUpRight className="h-4 w-4" />
                           </button>
                         ) : !isClaimed ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleToggleRollover(pos.id)}
-                            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-                              pos.autoRollover
-                                ? "border-[#10E5A0]/45 bg-[#10E5A0]/12 text-[#70FFC0]"
-                                : "border-white/[0.1] bg-white/[0.03] text-[#94A3B8] hover:text-white"
-                            }`}
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            {pos.autoRollover
-                              ? t("Auto-Rollover ON (+0.35%p)", "자동 재예치 ON (+0.35%p)")
-                              : t("Enable Auto-Rollover (+0.35%p)", "자동 재예치 켜기 (+0.35%p)")}
-                          </button>
+                          <span className="font-mono text-[11px] text-[#94A3B8]">
+                            {t("Senior tranche · 60D + 30D grace (1.5%/mo)", "선순위 노트 · 60일 + 유예 30일(월 1.5%)")}
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#70FFC0]">
                             <CheckCircle2 className="h-4 w-4" />
-                            {t("Transferred to Wallet", "지갑 이체 완료")}
+                            {t("Transferred to Demo Wallet", "데모 지갑 이체 완료")}
                           </span>
                         )}
                       </div>
@@ -1333,15 +1395,15 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-[11.5px] text-[#64748B] md:px-8">
           <span>
             {t(
-              "PortYield · Offshore SPV Maritime Receivables · Non-US / Non-KR / Non-SG Retail Only · Hackathon Demo",
-              "PortYield · 역외 SPV 해양 매출채권 RWA · 비미국·비한국·비싱가포르 리테일 전용 · 해커톤 데모"
+              "Pilot: non-US professional investors only · Not an offer · Hackathon demo with simulated data",
+              "1단계 파일럿: 비미국 전문투자자 전용 · 청약 권유 아님 · 시연 데이터 기반 해커톤 데모"
             )}
           </span>
           <Link
             href="/sandbox"
             className="inline-flex items-center gap-1 font-mono text-[11px] text-[#94A3B8] transition hover:text-[#70FFC0]"
           >
-            {t("Protocol Audit & Port-MIS Sandbox", "심사위원용 검증 샌드박스 (Port-MIS · Solana)")}
+            {t("Protocol Audit & Rule Simulation Sandbox", "심사위원용 검증 시뮬레이션 샌드박스 (/sandbox)")}
             <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
@@ -1359,7 +1421,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-[15px] font-semibold">
                 <Wallet className="h-4 w-4 text-[#10E5A0]" />
-                {t("Connected Solana Wallet", "연결된 Solana 지갑")}
+                {t("Connected Demo Wallet", "연결된 시연용 지갑")}
               </div>
               <button
                 type="button"
@@ -1371,7 +1433,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
             </div>
 
             <div className="mt-4 rounded-[14px] border border-white/[0.08] bg-[#06080D] p-4 font-mono">
-              <div className="text-[11px] text-[#64748B]">Phantom · Solana Demo Wallet</div>
+              <div className="text-[11px] text-[#64748B]">Non-US Professional · Demo Wallet</div>
               <div className="mt-1 truncate text-[12.5px] text-[#CBD5E1]">{store.walletAddress}</div>
               <div className="mt-3 text-[24px] font-semibold tabular-nums text-[#70FFC0]">
                 {fmtUsd(store.walletUsdcBalance, 2)} USDC
@@ -1380,7 +1442,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
 
             <div className="mt-4 rounded-[14px] border border-white/[0.07] bg-[#080C14] p-3.5 text-[12px]">
               <div className="flex items-center justify-between">
-                <span className="text-[#94A3B8]">{t("Jurisdiction Mode", "관할 인증 테스트")}</span>
+                <span className="text-[#94A3B8]">{t("Jurisdiction Simulation", "관할 차단 시뮬레이션")}</span>
                 <button
                   type="button"
                   onClick={() => setRestrictedSim((v) => !v)}
@@ -1390,13 +1452,13 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
                       : "bg-[#10E5A0]/15 text-[#70FFC0]"
                   }`}
                 >
-                  {restrictedSim ? "US/KR Restricted" : "EU/APAC Verified ✓"}
+                  {restrictedSim ? "US/KR Restricted" : "Non-US Professional ✓"}
                 </button>
               </div>
               <p className="mt-1.5 text-[11px] text-[#64748B]">
                 {t(
-                  "Toggle to test Solana SAS jurisdiction gating during subscription.",
-                  "전환하면 청약 시 Solana SAS 관할 차단(US/KR)을 직접 테스트할 수 있습니다."
+                  "Toggle to simulate the allowlist jurisdiction block (0x11) during subscription.",
+                  "전환하면 청약 시 관할 차단 규칙(0x11)을 시뮬레이션할 수 있습니다."
                 )}
               </p>
             </div>
@@ -1408,7 +1470,7 @@ export default function PortYieldApp({ initialStore }: { initialStore: PortYield
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-[11px] border border-white/[0.1] bg-white/[0.04] py-2.5 text-[12.5px] font-semibold text-[#CBD5E1] transition hover:border-white/25 hover:text-white"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              {t("Reset Demo Wallet ($50,000 USDC)", "데모 지갑 초기화 ($50,000 USDC)")}
+              {t("Reset Demo Wallet ($500,000 USDC)", "데모 지갑 초기화 ($500,000 USDC)")}
             </button>
           </div>
         </div>

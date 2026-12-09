@@ -1,36 +1,42 @@
 # PortYield
 
-**Real-Yield Maritime Trade Finance on Solana** — Busan Blockchain Hackathon 2026 (`Track 01: Busan RWA`)
+**Busan Maritime Trade Finance on Solana** — Busan Blockchain Hackathon 2026 (`Track 01: Busan RWA`)
 
-PortYield is a global-first (non-US / non-KR / non-SG retail) Solana RWA cohort-drop web application connecting global USDC liquidity with **30–90 day USD ship-stores & technical-parts trade receivables** from ocean-going vessels calling at **Busan New Port** (₩1.46T annual ship-stores volume, 24.88M TEU in 2025).
+PortYield connects Busan ship-stores and technical-parts SMEs facing 60-day+ USD receivable waits with offshore institutional and professional capital on Solana.
 
-## Core Highlights
+## Fact-Based Two-Stage Structure (V2)
 
-- **Target 8.00% Net APY in USDC** (+447 bps over tokenized US Treasuries at 3.53%, zero KRW FX drag because underlying maritime invoices are USD-denominated).
-- **Periodic Cohort Drop UX**: Bi-weekly Tuesday 14:00 UTC 48-hour subscription windows (`Markets → Invest → Portfolio`) with **Auto-Rollover (+0.35%p loyalty boost)**, designed around Fill Rate, Active TVL, and Rollover Retention rather than DAU trading noise.
-- **5-Layer Public-API Oracle Verification**: Cross-validates vessel arrival/berthing (`Port-MIS 2.0` 44 fields), Korea Customs export/loading permits, Captain-signed delivery receipts, gross-tonnage anomaly bounds, and Solana Attestation Service (`SAS`) duplicate-hash rejection.
-- **Exact BigInt Micro-USDC Settlement**: `10^6` integer waterfall arithmetic (`11.50% gross → -1.20% loss reserve → -0.90% ops/FX → -1.40% fee = 8.00% net APY`) verified across **1,514 invariants with 0.000000 USDC conservation error**.
-- **Dual-Jurisdiction Compliance Design**: Cayman/BVI regulated offshore SPV for global non-US/non-KR/non-SG retail cohorts + MAS CMS-licensed Singapore VCC for Accredited/Institutional pools (compliant with Singapore MAS FSMA DTSP rules effective 2025-06-30), alongside Korean True Sale factoring and 100% USD FX-bank settlement.
+- **Pricing Window (Verified Primary Benchmarks, 2026-12-09)**:
+  - Korean policy/bank factoring: `3.5%–6.4%` (KODIT `3.5%±α`, KOSMES `~4%`, SC/Hana USD export bills `5.5%–6.4%`, subject to credit limits and domestic rating rules).
+  - Korean private B2B early settlement: `14.6%–18.25%` (`revn.co.kr` `0.04%–0.05%/day`).
+  - **Stage 1 LIVE Pool (`INST-01` · Verified Tier Senior Notes)**: Suppliers pay **9.00%/yr** (~1.30% of face per 60 days); Senior institutional investors earn **6.00% Net APY** (`9.00% − 1.20% loss reserve − 0.80% servicing/SPV/FX − 1.00% subordinated platform fee`, vs tokenized US T-bills `3.67%` `+233 bps`, Ondo USDY `3.85%`, Maple syrup `5.0%`).
+  - **Stage 2 Preview (`COHORT-04` · Document Tier)**: Opens **only after licensed issuer partnership** (`11.50% − 1.80% reserve − 0.90% ops − 0.80% fee = 8.00% Net APY`, matching Huma Classic `8.0%`).
+- **Risk Architecture Anchored to Wrist Ship Supply 2023 Annual Report**:
+  - Wrist (world's largest ship chandler) disclosed **32% overdue receivables (`24.4%` 1–90d, `7.6%` >91d, `1.68%` loss allowance)**.
+  - PortYield filters out disputes before funding via **Stage-1 Ship Manager Invoice Approval**, **5-layer verification design** (Port-MIS public API + customs loading permit document OCR & D+8 re-check + captain receipt OCR + tonnage bounds + SAS hash registry — simulated in this MVP), **12% junior holdback (dilution only, preserving True Sale)**, **30-day grace period with ISSA 1.5%/mo late interest (default at Day 91)**, and **10% single-obligor cap matched by 10% sponsor first-loss tranche**.
+- **Regulatory Boundary**:
+  - Offshore note-issuing SPV (Cayman/BVI Reg S private placement, `$100,000` minimum) for non-US professional investors first; Singapore institutional pools via a **MAS CMS-licensed fund manager's VCC sub-fund** (MAS FSMA DTSP compliant); retail access only through licensed issuance partners.
+  - Korean suppliers receive 100% USD fiat via designated Korean FX banks (zero cross-border crypto transfer). Domestic STO (effective 2027-02-04) requires permissioned KSD-linked ledgers rather than public Solana; DB Securities is listed strictly as a proposed future institutional collaboration target.
 
 ## Routes
 
 | Route | Purpose |
 | :--- | :--- |
-| `/` | Pure consumer/investor product app (`Markets`, `Invest`, `Portfolio`, EN default + EN/KR toggle, mobile-first PWA) |
-| `/sandbox` | Judge & auditor verification console (Port-MIS 5-layer verification presets, BigInt `0.000000` proof, live Solana Devnet RPC + SAS/Token-2022 stack) |
-| `/api/store` | Cohort & portfolio state (`GET`, `DELETE` reset) |
-| `/api/invest` | Live USDC cohort subscription + SAS US/KR jurisdiction enforcement (`POST`) |
-| `/api/portfolio` | Auto-rollover toggle & matured USDC yield claim (`POST`) |
-| `/api/sandbox/verify` | 5-layer Port-MIS invoice oracle gate (`POST`) |
-| `/api/devnet/status` | Live Solana Devnet RPC slot & Token-2022 / SAS metadata (`GET`) |
+| `/` | Investor product demo (`Markets`, `Invest`, `Portfolio`, EN default + EN/KR toggle, simulated vessels & demo professional wallet `$500,000 USDC`) |
+| `/sandbox` | Judge & auditor verification rule-engine simulation console (5 presets, BigInt Stage 1 & Stage 2 waterfall calculation, live Solana Devnet RPC slot + planned SAS/Token-2022 specification) |
+| `/api/store` | Demo cohort & portfolio state (`GET`, `DELETE` reset) |
+| `/api/invest` | Demo USDC subscription + simulated jurisdiction block (`0x11`) (`POST`) |
+| `/api/portfolio` | Rollover toggle & matured USDC claim (`POST`) |
+| `/api/sandbox/verify` | Simulated 6-step invoice verification rule engine (`POST`) |
+| `/api/devnet/status` | Live Solana Devnet RPC slot & planned Token-2022 / SAS specs (`GET`) |
 
 ## Local Run & Verification
 
 ```bash
 npm install
-npm run verify   # Runs 1,514 BigInt waterfall & Port-MIS invariants
+npm run verify   # Runs fee-residual BigInt allocation & single-obligor cap tests
 npm run build
 npm run start
 ```
 
-> **Note**: Cohort numbers, vessel schedules, and wallet balances in this MVP are demonstration figures anchored to verified 2025 public statistics (Korea Customs ship-stores CSV `data.go.kr/data/15043354`, MOF 2025 Busan Port throughput `24.88M TEU`, RWA.xyz, ADB). DB Securities and MarinaChain are presented as proposed ecosystem collaboration targets, not existing contracted partners.
+> **Disclosure**: All vessels, obligors, invoices, permit numbers, and track-record entries in this web app are simulated hackathon demonstration data. Solana Token-2022 mint and SAS attestations are planned architecture specifications (not yet deployed on Devnet; only the Devnet RPC slot query is live). DB Securities and MarinaChain are proposed collaboration targets, not contracted partners.

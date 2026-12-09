@@ -16,7 +16,13 @@ export async function POST(req: Request) {
       autoRollover: Boolean(body.autoRollover),
       restrictedJurisdiction: Boolean(body.restrictedJurisdiction),
     });
-    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+    if (!result.ok) {
+      return NextResponse.json(
+        { ok: false, error: result.error, errorCode: result.errorCode },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json(result, { status: 200 });
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid request payload" }, { status: 400 });
   }
