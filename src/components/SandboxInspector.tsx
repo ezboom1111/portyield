@@ -195,58 +195,60 @@ export default function SandboxInspector() {
   const proofSteps = devnet?.devnetProofs?.steps ?? [];
 
   return (
-    <div className="min-h-screen bg-[#06080D] text-[#E1E2EA]">
-      <header className="border-b border-white/[0.08] bg-[#06080D]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 md:px-8">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#F6F7F9] text-[#0E1726]">
+      <header className="border-b border-[#E4E7EC] bg-white">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 md:px-8">
+          <div className="flex items-center gap-4">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1 text-[12px] font-medium text-[#CBD5E1] transition hover:text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D0D5DD] bg-white px-3 text-[13px] font-medium text-[#344054] transition hover:border-[#98A2B3] hover:text-[#0E1726]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to PortYield App
+              Back to PortYield
             </Link>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#70FFC0]">
-              PROTOCOL AUDIT &amp; SIMULATION SANDBOX
+            <span className="text-[13px] font-semibold text-[#0E1726]">
+              Protocol Audit &amp; Rule Simulation Sandbox
             </span>
           </div>
-          <div className="flex items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
-            <Anchor className="h-3.5 w-3.5 text-[#10E5A0]" />
-            {devnet?.liveSlot ? `Solana Devnet RPC #${devnet.liveSlot.toLocaleString()}` : "Devnet RPC"}
+          <div className="flex items-center gap-2 text-[12.5px] text-[#667085]">
+            <Anchor className="h-3.5 w-3.5 text-[#0B6E4F]" />
+            <span className="font-mono">
+              {devnet?.liveSlot ? `Devnet RPC #${devnet.liveSlot.toLocaleString()}` : "Devnet RPC"}
+            </span>
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 md:px-8">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#F1F5F9]">
+          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#0E1726]">
             심사위원 · 기술 감사 전용 검증 시뮬레이션 콘솔
           </h1>
-          <p className="mt-1 text-[13px] text-[#94A3B8]">
+          <p className="mt-1 text-[14px] text-[#667085]">
             검증 규칙을 입력값으로 시뮬레이션하는 콘솔입니다. Port-MIS·관세청·SAS 실데이터 연동은 아직 없고,
             솔라나는 데브넷 슬롯 조회만 실제입니다. BigInt 정산 배분은 실제 계산입니다.
           </p>
         </div>
 
         {/* 1. Rule Engine Simulation (5 Presets) */}
-        <section className="glass-panel rounded-[20px] p-6">
+        <section className="inst-card rounded-[16px] p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="font-mono text-[11px] font-semibold text-[#70FFC0]">
+              <div className="text-[12px] font-semibold text-[#0B6E4F]">
                 RULE ENGINE (SIMULATED INPUTS) · POST /api/sandbox/verify
               </div>
-              <h2 className="mt-1 text-[18px] font-semibold text-[#F1F5F9]">
+              <h2 className="mt-1 text-[18px] font-semibold text-[#0E1726]">
                 기항 선용품 인보이스 6단계 규칙 시뮬레이션 (1단계 확인 등급 vs 2단계 서류 등급 vs 차단)
               </h2>
             </div>
             {result && (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11.5px] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-[12px] font-semibold ${
                   result.tier === "CONFIRMED"
-                    ? "border-[#10E5A0]/40 bg-[#10E5A0]/12 text-[#70FFC0]"
+                    ? "bg-[#E6F4EE] text-[#064E3B]"
                     : result.tier === "DOCUMENT"
-                    ? "border-[#F59E0B]/45 bg-[#F59E0B]/12 text-[#FCD34D]"
-                    : "border-[#FF6B78]/40 bg-[#FF6B78]/12 text-[#FF8A95]"
+                    ? "bg-[#FFF6E5] text-[#B54708]"
+                    : "bg-[#FDECEC] text-[#C8323B]"
                 }`}
               >
                 {result.tier === "BLOCKED" ? (
@@ -266,14 +268,14 @@ export default function SandboxInspector() {
                 type="button"
                 disabled={loading}
                 onClick={() => runVerify(p.id, p.input)}
-                className={`rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition ${
+                className={`rounded-[8px] border px-3.5 py-1.5 text-[12.5px] font-medium transition ${
                   activePreset === p.id
                     ? p.kind === "bad"
-                      ? "border-[#FF6B78]/50 bg-[#FF6B78]/12 text-[#FF99A2]"
+                      ? "border-[#C8323B] bg-[#FDECEC] text-[#C8323B]"
                       : p.kind === "warn"
-                      ? "border-[#F59E0B]/50 bg-[#F59E0B]/12 text-[#FCD34D]"
-                      : "border-[#10E5A0]/45 bg-[#10E5A0]/12 text-[#70FFC0]"
-                    : "border-white/[0.08] bg-[#0B0F18] text-[#94A3B8] hover:text-white"
+                      ? "border-[#B54708] bg-[#FFF6E5] text-[#B54708]"
+                      : "border-[#0E121B] bg-[#0E121B] text-white"
+                    : "border-[#D0D5DD] bg-white text-[#344054] hover:border-[#98A2B3]"
                 }`}
               >
                 {p.label}
@@ -286,111 +288,101 @@ export default function SandboxInspector() {
               {result.checks.map((c) => (
                 <div
                   key={c.code}
-                  className={`rounded-[14px] border p-3.5 ${
+                  className={`rounded-[12px] border p-3.5 ${
                     c.pass
-                      ? "border-[#10E5A0]/25 bg-[#10E5A0]/[0.05]"
-                      : "border-[#FF6B78]/35 bg-[#FF6B78]/[0.06]"
+                      ? "border-[#A7F3D0] bg-[#F4FBF7]"
+                      : "border-[#FECACA] bg-[#FEF5F5]"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold">
                     {c.pass ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#10E5A0]" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0B6E4F]" />
                     ) : (
-                      <XCircle className="h-3.5 w-3.5 shrink-0 text-[#FF6B78]" />
+                      <XCircle className="h-3.5 w-3.5 shrink-0 text-[#C8323B]" />
                     )}
-                    <span className={c.pass ? "text-[#70FFC0]" : "text-[#FF8A95]"}>{c.label}</span>
+                    <span className={c.pass ? "text-[#064E3B]" : "text-[#C8323B]"}>{c.label}</span>
                   </div>
-                  <p className="mt-1.5 text-[10.5px] leading-[1.48] text-[#CBD5E1]">{c.detail}</p>
+                  <p className="mt-1.5 text-[11.5px] leading-[1.5] text-[#344054]">{c.detail}</p>
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        {/* 2. Exact Micro-USDC Waterfall (Stage 1 & Stage 2) + Solana Status */}
+        {/* 2. Exact Micro-USDC Waterfall + Solana Status */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <section className="glass-panel rounded-[20px] p-6 lg:col-span-6">
-            <div className="font-mono text-[11px] font-semibold text-[#70FFC0]">
+          <section className="inst-card rounded-[16px] p-6 lg:col-span-6">
+            <div className="text-[12px] font-semibold text-[#0B6E4F]">
               BIGINT MICRO-USDC ALLOCATION (FEE-RESIDUAL INTEGER RULE)
             </div>
-            <h2 className="mt-1 text-[17px] font-semibold text-[#F1F5F9]">
+            <h2 className="mt-1 text-[17px] font-semibold text-[#0E1726]">
               1단계 기관 ($1.0M · 60일) &amp; 2단계 미리보기 ($2.0M · 60일) 검산
             </h2>
-            <div className="mt-4 space-y-2 font-mono text-[11.5px]">
-              <div className="text-[10.5px] font-semibold text-[#70FFC0]">STAGE 1 · VERIFIED TIER ($1,000,000 · 60D)</div>
-              <div className="flex justify-between rounded-[9px] bg-[#070A11] px-3 py-2">
-                <span className="text-[#94A3B8]">Supplier Discount (9.00%)</span>
-                <span className="font-semibold text-[#F1F5F9]">+${fmt2(stage1Proof.grossYieldUsd)}</span>
+            <div className="mt-4 space-y-2 text-[13px]">
+              <div className="text-[11.5px] font-semibold text-[#667085]">STAGE 1 · VERIFIED TIER ($1,000,000 · 60D)</div>
+              <div className="flex justify-between rounded-[8px] bg-[#F6F7F9] px-3.5 py-2.5">
+                <span className="text-[#667085]">Supplier Discount (9.00%)</span>
+                <span className="tnum font-semibold text-[#0E1726]">+${fmt2(stage1Proof.grossYieldUsd)}</span>
               </div>
-              <div className="flex justify-between rounded-[9px] bg-[#070A11] px-3 py-2">
-                <span className="text-[#94A3B8]">Loss Reserve (-1.20%) · Servicing (-0.80%)</span>
-                <span className="text-[#CBD5E1]">
+              <div className="flex justify-between rounded-[8px] bg-[#F6F7F9] px-3.5 py-2.5">
+                <span className="text-[#667085]">Loss Reserve (-1.20%) · Servicing (-0.80%)</span>
+                <span className="tnum text-[#344054]">
                   -${fmt2(stage1Proof.lossReserveUsd)} / -${fmt2(stage1Proof.opsCostUsd)}
                 </span>
               </div>
-              <div className="flex justify-between rounded-[9px] bg-[#070A11] px-3 py-2">
-                <span className="text-[#94A3B8]">Platform Fee, Subordinated (-1.00%)</span>
-                <span className="text-[#CBD5E1]">-${fmt2(stage1Proof.protocolFeeUsd)}</span>
+              <div className="flex justify-between rounded-[8px] bg-[#F6F7F9] px-3.5 py-2.5">
+                <span className="text-[#667085]">Platform Fee, Subordinated (-1.00%)</span>
+                <span className="tnum text-[#344054]">-${fmt2(stage1Proof.protocolFeeUsd)}</span>
               </div>
-              <div className="flex justify-between rounded-[9px] border border-[#10E5A0]/35 bg-[#10E5A0]/10 px-3 py-2">
-                <span className="font-semibold text-[#70FFC0]">Senior Investor Net (6.00% APY)</span>
-                <span className="font-semibold text-[#10E5A0]">+${fmt2(stage1Proof.netYieldUsd)}</span>
+              <div className="flex justify-between rounded-[8px] border border-[#0B6E4F]/30 bg-[#E6F4EE] px-3.5 py-2.5">
+                <span className="font-semibold text-[#064E3B]">Senior Investor Net (6.00% APY)</span>
+                <span className="tnum font-semibold text-[#0B6E4F]">+${fmt2(stage1Proof.netYieldUsd)}</span>
               </div>
 
-              <div className="pt-2 text-[10.5px] font-semibold text-[#93C5FD]">
+              <div className="pt-2 text-[11.5px] font-semibold text-[#667085]">
                 STAGE 2 PREVIEW · DOCUMENT TIER ($2,000,000 · 60D)
               </div>
-              <div className="flex justify-between rounded-[9px] bg-[#070A11] px-3 py-2">
-                <span className="text-[#94A3B8]">11.50% − 1.80% res − 0.90% ops − 0.80% fee</span>
-                <span className="font-semibold text-[#93C5FD]">
+              <div className="flex justify-between rounded-[8px] bg-[#F6F7F9] px-3.5 py-2.5">
+                <span className="text-[#667085]">11.50% − 1.80% − 0.90% − 0.80%</span>
+                <span className="tnum font-semibold text-[#2459D6]">
                   +${fmt2(stage2Proof.grossYieldUsd)} → +${fmt2(stage2Proof.netYieldUsd)} (8.00%)
                 </span>
               </div>
-              <div className="flex justify-between px-1 pt-1 text-[10.5px] text-[#70FFC0]">
+              <div className="flex justify-between px-1 pt-1 text-[12px] text-[#0B6E4F]">
                 <span>Rounding Remainder (fee-residual rule)</span>
-                <span>{stage1Proof.exactDiffMicroUsdc} atoms</span>
+                <span className="tnum font-semibold">{stage1Proof.exactDiffMicroUsdc} atoms</span>
               </div>
             </div>
           </section>
 
-          <section className="glass-panel overflow-hidden rounded-[20px] lg:col-span-6">
-            <div className="relative h-36 w-full bg-[#06080D]">
-              <img
-                src="/images/portyield-container-3d.jpg"
-                alt="PortYield Container Token-2022 3D"
-                className="h-full w-full object-cover"
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(180deg, rgba(6,8,13,0.1) 0%, rgba(12,16,24,0.92) 85%, rgba(12,16,24,1) 100%)",
-                }}
-              />
-              <div className="absolute bottom-3 left-6 right-6 flex items-center justify-between">
-                <div className="font-mono text-[11px] font-semibold text-[#70FFC0]">
-                  SOLANA ATTESTATION SERVICE (SAS) + TOKEN-2022 · 설계안
-                </div>
-                <button
-                  type="button"
-                  onClick={fetchDevnet}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#06080D]/80 px-2.5 py-1 font-mono text-[10px] text-[#CBD5E1] hover:text-white"
-                >
-                  <RefreshCw className="h-3 w-3" /> RPC
-                </button>
+          <section className="inst-card rounded-[16px] p-6 lg:col-span-6">
+            <div className="flex items-center justify-between">
+              <div className="text-[12px] font-semibold text-[#0B6E4F]">
+                SOLANA ATTESTATION SERVICE (SAS) + TOKEN-2022 · 설계안
               </div>
+              <button
+                type="button"
+                onClick={fetchDevnet}
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#D0D5DD] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#344054] hover:border-[#98A2B3]"
+              >
+                <RefreshCw className="h-3 w-3" /> RPC Refresh
+              </button>
             </div>
-            <div className="space-y-3 p-6 pt-3 font-mono text-[11.5px]">
-              <div className="flex items-center justify-between rounded-[10px] bg-[#070A11] px-3.5 py-2">
-                <span className="text-[#64748B]">Devnet Live Slot (Real RPC)</span>
-                <span className="font-semibold text-[#70FFC0]">
+            <h2 className="mt-1 text-[17px] font-semibold text-[#0E1726]">
+              Solana Devnet RPC 실연동 및 온체인 배포 현황
+            </h2>
+
+            <div className="mt-4 space-y-3 text-[13px]">
+              <div className="flex items-center justify-between rounded-[8px] bg-[#F6F7F9] px-3.5 py-2.5">
+                <span className="text-[#667085]">Devnet Live Slot (Real RPC)</span>
+                <span className="font-mono font-semibold text-[#0B6E4F]">
                   {devnet?.liveSlot ? `#${devnet.liveSlot.toLocaleString()}` : "Connecting..."}
                 </span>
               </div>
 
               {devnet?.deployedOnDevnet && proofSteps.length > 0 ? (
-                <div className="space-y-1.5 rounded-[10px] border border-[#10E5A0]/30 bg-[#10E5A0]/[0.06] p-3">
-                  <div className="text-[10.5px] font-semibold text-[#70FFC0]">
+                <div className="space-y-1.5 rounded-[10px] border border-[#A7F3D0] bg-[#E6F4EE] p-3.5">
+                  <div className="text-[11.5px] font-semibold text-[#064E3B]">
                     DEPLOYED ON SOLANA DEVNET · MINT {devnet.devnetMint?.slice(0, 10)}...
                   </div>
                   {proofSteps.map((st) => (
@@ -399,10 +391,10 @@ export default function SandboxInspector() {
                       href={st.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center justify-between rounded px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-white/[0.06]"
+                      className="flex items-center justify-between rounded px-2 py-1 text-[12px] text-[#0E1726] hover:bg-white/60"
                     >
                       <span>{st.title}</span>
-                      <span className="inline-flex items-center gap-1 text-[#70FFC0]">
+                      <span className="inline-flex items-center gap-1 font-mono text-[#0B6E4F]">
                         {st.status === "expected_fail" ? st.errorCode : "OK"}
                         <ArrowUpRight className="h-3 w-3" />
                       </span>
@@ -410,21 +402,19 @@ export default function SandboxInspector() {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-[10px] border border-[#F59E0B]/30 bg-[#F59E0B]/[0.06] px-3.5 py-2.5 font-sans text-[11.5px] text-[#FDE68A]">
-                  <div className="font-mono text-[10.5px] font-semibold uppercase text-[#FCD34D]">
-                    Planned (not deployed on devnet)
-                  </div>
-                  <p className="mt-1 text-[#CBD5E1]">
+                <div className="rounded-[10px] border border-[#FDE68A] bg-[#FFF6E5] px-4 py-3 text-[12.5px] text-[#B54708]">
+                  <div className="font-semibold">Planned (not deployed on devnet)</div>
+                  <p className="mt-1 text-[#7A3506]">
                     Devnet RPC faucet returns HTTP 410 (operator balance 0 SOL). Token-2022 mint &amp; freeze/pause
                     extensions below are target architecture specifications; only the Devnet RPC slot call above is live.
                   </p>
                 </div>
               )}
 
-              <ul className="space-y-1.5 font-sans text-[11.5px] text-[#94A3B8]">
+              <ul className="space-y-2 pt-1 text-[12.5px] text-[#344054]">
                 {(devnet?.extensions || []).map((ex, i) => (
                   <li key={i} className="flex items-center gap-2">
-                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[#5B9BFF]" />
+                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[#2459D6]" />
                     <span>{ex}</span>
                   </li>
                 ))}

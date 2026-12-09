@@ -13,3 +13,4 @@ tsconfig.tsbuildinfo
 .vercel
 *.log
 stitch_exports/
+design_refs/

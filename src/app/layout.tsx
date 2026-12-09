@@ -14,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en">
       <head>
         <link
           rel="stylesheet"
@@ -25,11 +25,11 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[#06080D] font-sans text-[#E1E2EA] antialiased selection:bg-[#10E5A0]/20 selection:text-[#70FFC0]">
+      <body className="min-h-screen bg-[#F6F7F9] font-sans text-[#0E1726] antialiased selection:bg-[#E6F4EE] selection:text-[#064E3B]">
         {children}
       </body>
     </html>
