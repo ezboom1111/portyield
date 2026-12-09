@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+.env*
+.devnet-wallets.json
+.edge-pdf-tmp/
+deck/_ppt_build/
+deck/_ppt_build_v5/
+deck/_ir_build/
+deck/screenshots/
+programs/**/target/
+tsconfig.tsbuildinfo
+.vercel
+*.log
+stitch_exports/
